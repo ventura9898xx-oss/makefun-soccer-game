@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#161326">
   <link rel="icon" href="data:,">
-  <title>Senja Strikers</title>
+  <title>Senja Strikers — Golden Hour Cup</title>
   <style>
     * { box-sizing: border-box }
     html, body { margin: 0; height: 100%; background: #131122; color: #fff4df; overflow: hidden }
@@ -16,13 +16,17 @@
 </head>
 <body>
   <main>
-    <canvas id="game" width="1280" height="800" tabindex="0" aria-label="Senja Strikers, five-a-side soccer" aria-describedby="controls"></canvas>
-    <p class="sr-only" id="controls">Enter to kick off. WASD or arrow keys to move. Left click toward a teammate to pass. Hold and release Space to shoot. Shift to sprint. Q or Tab to switch players. R to play again at full time.</p>
+    <canvas id="game" width="1280" height="800" tabindex="0" aria-label="Senja Strikers — Golden Hour Cup, five-a-side soccer" aria-describedby="controls"></canvas>
+    <p class="sr-only" id="controls">Enter to kick off. WASD or arrow keys to move. Left click toward a teammate to pass. Hold and release Space to shoot. Shift to sprint. Q or Tab to switch players. X to slide tackle. On a free kick, aim with the mouse, then hold and release Space to shoot. In a shootout, click inside the goal to shoot or click a side to dive. Enter advances from full time and standings. R restarts the cup from the results screens.</p>
     <p class="sr-only" id="status" role="status"></p>
   </main>
   <script src="src/config.js" defer></script>
   <script src="src/random.js" defer></script>
   <script src="src/tactics.js" defer></script>
+  <script src="src/tournament.js" defer></script>
+  <script src="src/setpieces.js" defer></script>
+  <script src="src/commentary.js" defer></script>
+  <script src="src/stadiums.js" defer></script>
   <script src="src/world.js" defer></script>
   <script src="src/input.js" defer></script>
   <script src="src/audio.js" defer></script>

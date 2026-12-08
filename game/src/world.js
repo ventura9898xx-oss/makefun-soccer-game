@@ -8,6 +8,8 @@
       player.face = direction(player.team);
       player.ready = 0;
       player.recover = 0;
+      player.slide = 0;
+      player.slideCooldown = 0;
     }
     const striker = state.teams[team][4];
     striker.x = pitch.midX - direction(team) * 21;
@@ -53,6 +55,7 @@
     if (!shot && player.team === 0) state.selected = target;
     state.charge = 0;
     state.events.push('kick');
+    if (shot && state.phase === 'play') Soccer.commentary.chance(state, player.team);
   }
 
   function selectPass(player, teammates, pointer) {
@@ -140,11 +143,37 @@
     state.charge = 0;
   }
 
+  function resolveSlide(state, input) {
+    const pieces = Soccer.setpieces;
+    const attempt = pieces.chooseSlide(state, input);
+    if (!attempt) return;
+    const { player, aim } = attempt;
+    const carrier = state.ball.owner;
+    const result = pieces.trySlide(state, player, aim);
+    if (result === 'won') {
+      collect(state, player);
+      carrier.recover = 0.85;
+      state.events.push('kick');
+    } else if (result === 'foul') {
+      const progress = (carrier.x - pitch.midX) * direction(carrier.team);
+      if (progress >= 0) {
+        pieces.freeKick(state, carrier.team, carrier);
+      } else {
+        // Restart immediately with the fouled side in possession in its own half.
+        collect(state, carrier);
+        player.recover = 1.2;
+        state.events.push('whistle');
+        Soccer.commentary.say(state, `Foul. ${state.kits[carrier.team].name} keep possession.`);
+      }
+    }
+  }
+
   function scoreGoal(state, team) {
     state.score[team] += 1;
     state.scorer = team;
     state.celebration = 2.15;
     state.events.push('goal');
+    Soccer.commentary.goal(state, team);
   }
 
   function advanceBall(state, dt) {
@@ -203,29 +232,64 @@
     if (speed < 115) ball.receiver = null;
   }
 
-  Soccer.createWorld = function createWorld() {
+  Soccer.createWorld = function createWorld(seed = 1) {
     const world = {
-      reset() {
+      reset(cup = Soccer.tournament.create(seed)) {
         const players = createFormation();
+        const fixture = Soccer.tournament.fixtures[cup.round];
         this.state = {
+          random: Soccer.random(seed ^ Math.imul(cup.round + 1, 0x71ea310f)),
+          cup, fixture, kits: [Soccer.config.teams[0], Soccer.config.teams[fixture.opponent]],
           players, teams: [players.slice(0, 5), players.slice(5)], score: [0, 0], tick: 0,
-          time: 0, events: [], celebration: 0, scorer: null, phase: 'title',
+          elapsed: 0, time: 0, events: [], celebration: 0, scorer: null, phase: 'title',
         };
         kickoff(this.state, 0);
       },
-      start() {
-        this.reset();
+      start(cup) {
+        this.reset(cup);
         this.state.phase = 'play';
         this.state.events.push('whistle');
+        Soccer.commentary.kickoff(this.state);
+      },
+      finish(winner) {
+        const state = this.state;
+        Soccer.tournament.complete(state.cup, state.score, winner);
+        state.phase = 'end';
+        state.events.push('fulltime');
+        Soccer.commentary.fullTime(state, winner);
       },
       step(input = {}) {
         const state = this.state;
+        state.elapsed += step;
+        if (input.restart && ['end', 'table', 'champions'].includes(state.phase)) {
+          this.start();
+          return;
+        }
+        if (input.start && state.phase === 'end') {
+          state.phase = state.cup.round === 2 ? 'champions' : 'table';
+          if (state.phase === 'champions') Soccer.commentary.champions(state);
+          return;
+        }
+        if (input.start && state.phase === 'table') {
+          state.cup.round++;
+          this.start(state.cup);
+          return;
+        }
+        if (state.phase === 'freekick') {
+          Soccer.setpieces.updateFreeKick(state, input, kick);
+          return;
+        }
+        if (state.phase === 'shootout') {
+          const winner = Soccer.setpieces.updateShootout(state, input);
+          if (winner !== null) this.finish(winner);
+          return;
+        }
         if (state.phase !== 'play') return;
         state.tick += 1;
         state.time = Math.min(duration, state.tick * step);
         if (state.time >= duration) {
-          state.phase = 'end';
-          state.events.push('fulltime');
+          if (state.score[0] === state.score[1]) Soccer.setpieces.beginShootout(state);
+          else this.finish(Number(state.score[1] > state.score[0]));
           return;
         }
         if (state.celebration > 0) {
@@ -233,8 +297,15 @@
           if (state.celebration <= 0) kickoff(state, 1 - state.scorer);
         } else if (state.pause > 0) state.pause -= step;
         else {
-          runPlayers(state, input, step);
-          advanceBall(state, step);
+          for (const player of state.players) {
+            player.slide = Math.max(0, player.slide - step);
+            player.slideCooldown = Math.max(0, player.slideCooldown - step);
+          }
+          resolveSlide(state, input);
+          if (state.phase === 'play') {
+            runPlayers(state, input, step);
+            advanceBall(state, step);
+          }
         }
       },
     };

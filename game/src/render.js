@@ -10,7 +10,8 @@
     backdrop.width = width;
     backdrop.height = height;
     const bg = backdrop.getContext('2d');
-    const random = Soccer.random(seed);
+    let random = Soccer.random(seed);
+    let stadium;
     const fans = [];
     const confetti = Array.from({ length: 108 }, () => [random(), random(), random(), random()]);
 
@@ -98,9 +99,7 @@
 
     function turf() {
       const grass = bg.createLinearGradient(0, 210, 0, 682);
-      grass.addColorStop(0, '#2f9d64');
-      grass.addColorStop(0.56, '#217954');
-      grass.addColorStop(1, '#1c5c4c');
+      Soccer.stadiums.grass[stadium].forEach((color, index) => grass.addColorStop([0, 0.56, 1][index], color));
       rect(bg, 82, 218, 1116, 457, '#16352e');
       rect(bg, 88, 222, 1104, 443, grass);
       for (let stripe = 0; stripe < 12; stripe++) {
@@ -151,7 +150,7 @@
         rect(ctx, fan.x - 1, fan.y + 1 - lift, 3, 3, '#e9af89');
         if (cheering && fan.offset < 2) line(ctx, fan.x - 3, fan.y + 5 - lift, fan.x - 5, fan.y - lift, fan.color, 2);
       }
-      for (const [x, name, color] of [[169, 'SENJA STRIKERS', teams[0].color], [951, 'BAYU ROVERS', teams[1].color]]) {
+      for (const [x, name, color] of state.kits.map((team, side) => [side ? 951 : 169, team.name.toUpperCase(), team.color])) {
         rect(ctx, x, 670, 160, 21, ink);
         rect(ctx, x, 670, 160, 2, color);
         label(name, x + 80, 682, 10, color, { spacing: 2 });
@@ -165,16 +164,19 @@
       const seconds = Math.floor(state.time);
       const clock = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
       for (const [team, position] of [[0, 453], [1, 827]]) {
-        const style = teams[team];
+        const style = state.kits[team];
         const badge = team === 0 ? 362 : 917;
         shape(ctx, [[badge - 8, 39], [badge + 8, 39], [badge + 6, 55], [badge, 61], [badge - 6, 55]], style.color);
         line(ctx, badge - 4, 53, badge + 4, 45, style.dark, 2.4);
-        label(style.name.toUpperCase(), position, 53, 15, style.light, { spacing: 1.1 });
+        label(style.short, position, 53, 15, style.light, { spacing: 1.1 });
       }
       rect(ctx, 552, 30, 176, 45, '#30263b');
       rect(ctx, 603, 30, 74, 45, '#0e1020');
       label(state.score[0], 581, 53, 32);
       label(state.score[1], 699, 53, 32);
+      rect(ctx, 390, 88, 500, 24, '#171529');
+      label(`GOLDEN HOUR CUP · MATCH ${state.cup.round + 1} OF 3 · ${state.fixture.stadium}`,
+        640, 100, 15, ivory, { spacing: 2 });
       label(clock, 640, 53, 20, '#ffdbad', { family: 'monospace' });
     }
 
@@ -185,8 +187,9 @@
       const { x, y } = player;
       const hop = celebrating ? Math.abs(Math.sin(time * 8 + player.role * 1.2)) * 10 : 0;
       const gait = Math.sin(player.gait) * 3;
-      const team = teams[player.team];
+      const team = state.kits[player.team];
       const kit = player.role === 0 ? team.light : team.color;
+      if (stadium === 'DAWN') shape(ctx, [[x - 9, y], [x + 8, y], [x + 53, y + 16], [x + 39, y + 20]], '#28364957');
       ellipse(ctx, x + 5, y + 8, 17, 8, '#102e2675');
       if (selected) {
         ctx.strokeStyle = '#fff3a5';
@@ -198,6 +201,7 @@
       }
       ctx.save();
       ctx.translate(x, y - hop);
+      if (player.slide > 0) ctx.rotate(player.face * 1.02 * player.slide / 0.26);
       const skin = ['#e2a172', '#a96c52', '#f6b989', '#bb805f', '#d99975'][(player.role + player.team) % 5];
       line(ctx, -5, 3, -7, 12 + gait, '#20263a', 6);
       line(ctx, 5, 3, 7, 12 - gait, '#20263a', 6);
@@ -235,9 +239,20 @@
       shape(ctx, [[ball.x - 3, y - 2], [ball.x + 1, y - 4], [ball.x + 4, y - 1], [ball.x + 2, y + 3], [ball.x - 2, y + 3]], '#29263a');
     }
 
+    function ticker(state) {
+      if (!state.commentary) return;
+      rect(ctx, 0, 692, width, 37, '#15192d');
+      rect(ctx, 0, 692, width, 1, '#c4a270');
+      label('LIVE', 74, 712, 13, '#ffcf88', { spacing: 2 });
+      rect(ctx, 112, 703, 1, 17, '#765975');
+      label(state.commentary.line, 133, 712, 17, ivory, { align: 'left', weight: 650 });
+    }
+
     function controls(state) {
-      const hints = [['WASD / ↑↓←→', 'MOVE'], ['CLICK', 'PASS'], ['HOLD SPACE', 'SHOOT'], ['SHIFT', 'SPRINT'], ['Q / TAB', 'SWITCH']];
-      const positions = [285, 468, 640, 813, 987];
+      rect(ctx, 0, 729, width, 71, ink);
+      line(ctx, 0, 729, width, 729, '#775166', 1);
+      const hints = [['WASD / ↑↓←→', 'MOVE'], ['CLICK', 'PASS'], ['HOLD SPACE', 'SHOOT'], ['SHIFT', 'SPRINT'], ['Q / TAB', 'SWITCH'], ['X', 'SLIDE TACKLE']];
+      const positions = [169, 345, 521, 683, 834, 996];
       hints.forEach(([key, action], index) => {
         const x = positions[index];
         label(key, x, 752, 14, ivory, { family: 'monospace' });
@@ -263,42 +278,158 @@
       });
     }
 
+    function cupTable(state, time) {
+      const final = state.phase === 'champions';
+      const rows = Soccer.tournament.standings(state.cup);
+      const winner = teams[rows[0].team];
+      rect(ctx, 0, 112, width, 617, '#101325be');
+      if (final) drawConfetti(time);
+      rect(ctx, 220, 147, 840, 530, '#14172c');
+      rect(ctx, 220, 147, 840, 4, '#ffc978');
+      label(final ? 'GOLDEN HOUR CUP CHAMPIONS' : 'GOLDEN HOUR CUP STANDINGS', 640, 184, 18, '#ffce8a', { spacing: 4 });
+      label(final ? winner.name.toUpperCase() : `ROUND ${state.cup.round + 1} COMPLETE`, 640, 237, 44, final ? winner.light : ivory);
+      if (final) {
+        ctx.strokeStyle = '#ffb75f';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(911, 209, 75, 24);
+        shape(ctx, [[919, 196], [978, 196], [972, 230], [959, 244], [952, 244], [952, 257],
+          [971, 257], [971, 266], [926, 266], [926, 257], [945, 257], [945, 244], [938, 244], [925, 230]], '#ffd185');
+      }
+      const columns = [621, 692, 765, 839, 913, 985];
+      ['P', 'W', 'L', 'GF', 'GA', 'PTS'].forEach((heading, index) =>
+        label(heading, columns[index], 298, 13, '#c7b5cb', { spacing: 1 }));
+      rows.forEach((row, index) => {
+        const y = 335 + index * 59;
+        const kit = teams[row.team];
+        rect(ctx, 260, y - 24, 760, 48, index === 0 ? '#383047' : '#21243a');
+        rect(ctx, 260, y - 24, 5, 48, kit.color);
+        label(index + 1, 291, y, 17, '#d9c7db');
+        label(kit.name, 327, y, 24, kit.light, { align: 'left' });
+        [row.played, row.won, row.lost, row.goals, row.against, row.points].forEach((value, col) =>
+          label(value, columns[col], y, 21, col === 5 ? '#ffd185' : ivory));
+      });
+      const other = state.cup.otherResult;
+      if (other) {
+        const [home, away] = other.teams.map(team => teams[team].name);
+        const penalties = other.decidedByPenalties ? ` · ${teams[other.winner].name} won on penalties` : '';
+        label(`Elsewhere · ${home} ${other.score.join('–')} ${away}${penalties}`, 640, 568, 15, '#d9c7db');
+      }
+      label(final ? 'R  /  RESTART CUP' : 'ENTER  /  NEXT MATCH     ·     R  /  RESTART CUP',
+        640, 629, 15, '#ffd185', { spacing: 2 });
+    }
+
+    function freeKickOverlay(state) {
+      const { ball, setPiece } = state;
+      ctx.save();
+      ctx.setLineDash([8, 8]);
+      line(ctx, ball.x, ball.y, setPiece.target.x, setPiece.target.y, '#fff3aa', 3);
+      ctx.restore();
+      const { x, y } = setPiece.target;
+      line(ctx, x - 9, y, x + 9, y, '#fff3aa', 2);
+      line(ctx, x, y - 9, x, y + 9, '#fff3aa', 2);
+      rect(ctx, 422, 117, 436, 83, '#17172dee');
+      rect(ctx, 422, 117, 436, 3, '#ffc978');
+      label('FREE KICK', 640, 147, 31, '#ffd185', { spacing: 3 });
+      label(setPiece.team ? `${state.kits[1].name} prepare to shoot` : 'Aim with mouse · Hold and release Space',
+        640, 178, 16);
+      rect(ctx, 567, 190, 146, 4, '#544254');
+      rect(ctx, 567, 190, 146 * state.charge, 4, '#ffb86e');
+    }
+
+    function shootoutOverlay(state) {
+      const { goal, penaltySpot } = Soccer.setpieces;
+      const { score, team, attempts, flight } = state.penalties;
+      const defendingKit = state.kits[1 - team];
+      rect(ctx, 225, 129, 830, 535, '#13182cf7');
+      rect(ctx, 225, 129, 830, 3, '#ffd185');
+      label('PENALTY SHOOTOUT', 640, 163, 24, '#ffd185', { spacing: 4 });
+      label(`${state.kits[0].short}     ${score.join(' – ')}     ${state.kits[1].short}`, 640, 207, 37);
+      attempts.forEach((results, side) => {
+        const recent = results.slice(-5);
+        for (let i = 0; i < 5; i++) {
+          const x = (side ? 759 : 411) + 27 * i;
+          ellipse(ctx, x, 249, 6, 6, recent[i] === undefined ? '#556079' : recent[i] ? '#98e4ae' : '#ff8a8e');
+        }
+      });
+      rect(ctx, goal.left, goal.top, goal.right - goal.left, goal.bottom - goal.top, '#243756');
+      for (let x = goal.left; x <= goal.right; x += 24) line(ctx, x, goal.top, x, goal.bottom, '#657a8b', 1);
+      for (let y = goal.top; y <= goal.bottom; y += 18) line(ctx, goal.left, y, goal.right, y, '#657a8b', 1);
+      line(ctx, goal.left, goal.bottom, goal.left, goal.top, ivory, 5);
+      line(ctx, goal.left, goal.top, goal.right, goal.top, ivory, 5);
+      line(ctx, goal.right, goal.top, goal.right, goal.bottom, ivory, 5);
+      const progress = flight ? Math.min(1, flight.time / 0.48) : 0;
+      const diveX = flight ? 640 + (flight.dive - 640) * progress : 640;
+      ctx.save();
+      ctx.translate(diveX, 442 - progress * 42);
+      if (flight) ctx.rotate(Math.sign(flight.dive - 640) * progress * 1.1);
+      line(ctx, -14, 31, -6, 11, defendingKit.dark, 8);
+      line(ctx, 14, 31, 6, 11, defendingKit.dark, 8);
+      line(ctx, -23, -11, 23, -11, defendingKit.color, 9);
+      rect(ctx, -13, -15, 26, 29, defendingKit.light);
+      ellipse(ctx, 0, -24, 8, 9, '#da946d');
+      ctx.restore();
+      const endpoint = flight?.aim || penaltySpot;
+      ellipse(ctx, penaltySpot.x + (endpoint.x - penaltySpot.x) * progress,
+        penaltySpot.y + (endpoint.y - penaltySpot.y) * progress, 10 - progress * 4, 10 - progress * 4, ivory);
+      const prompt = team === 0 ? 'Click inside the goal to shoot' : 'Click a side of the goal to dive';
+      label(flight?.recorded ? (flight.scored ? 'GOAL!' : 'SAVED!') : prompt, 640, 618, 22, '#ffd185');
+    }
+
     function overlay(state, time) {
-      if (state.phase === 'title') {
+      if (state.phase === 'freekick') {
+        freeKickOverlay(state);
+      } else if (state.phase === 'shootout') {
+        shootoutOverlay(state);
+      } else if (state.phase === 'table' || state.phase === 'champions') {
+        cupTable(state, time);
+      } else if (state.phase === 'title') {
         ctx.save();
         ctx.transform(1, 0, -0.13, 1, 0, 0);
         label('SENJA STRIKERS', 652 + 3, 132 + 4, 60, '#482840', { weight: 950, spacing: -1.7 });
         label('SENJA STRIKERS', 652, 132, 60, ivory, { weight: 950, spacing: -1.7 });
         ctx.restore();
         shape(ctx, [[543, 172], [743, 172], [732, 205], [532, 205]], '#ffad72');
+        label('GOLDEN HOUR CUP', 640, 155, 16, '#ffd297', { spacing: 4 });
         label('ENTER  /  KICK OFF', 639, 189, 13, ink, { spacing: 1.5 });
       } else if (state.phase === 'end') {
         rect(ctx, 150, 233, 980, 420, '#17253745');
         drawConfetti(time);
         shape(ctx, [[422, 319], [872, 319], [851, 558], [407, 558]], '#151527');
-        const winner = state.score[0] === state.score[1] ? ivory : teams[Number(state.score[1] > state.score[0])].color;
+        const result = state.penalties?.score || state.score;
+        const winningTeam = state.kits[Number(result[1] > result[0])];
+        const winner = winningTeam.color;
         line(ctx, 422, 319, 872, 319, winner, 3);
         label('FULL TIME', 640, 351, 16, '#ffb67f', { spacing: 4 });
         label(state.score.join(' – '), 640, 413, 72, ivory, { weight: 950 });
-        const [senja, bayu] = state.score;
-        const winningTeam = teams[Number(bayu > senja)];
-        label(senja === bayu ? 'MATCH DRAWN' : `${winningTeam.name.toUpperCase()} WIN`, 640, 475, 25,
-          senja === bayu ? ivory : winningTeam.light, { spacing: 1 });
-        label('PRESS R TO PLAY AGAIN', 640, 525, 13, '#d7b8cb', { spacing: 2 });
+        const margin = state.penalties ? ` · ${result.join('–')} ON PENALTIES` : '';
+        label(`${winningTeam.name.toUpperCase()} WIN${margin}`, 640, 475, 19, winningTeam.light, { spacing: 1 });
+        label('ENTER FOR STANDINGS · R RESTARTS CUP', 640, 525, 13, '#d7b8cb', { spacing: 2 });
       } else if (state.celebration > 0) {
         drawConfetti(time);
         shape(ctx, [[475, 276], [815, 276], [802, 369], [462, 369]], ink);
-        label('GOAL!', 640, 312, 48, teams[state.scorer].light, { weight: 950 });
-        label(teams[state.scorer].name.toUpperCase(), 640, 351, 12, ivory, { spacing: 2.5 });
+        label('GOAL!', 640, 312, 48, state.kits[state.scorer].light, { weight: 950 });
+        label(state.kits[state.scorer].name.toUpperCase(), 640, 351, 12, ivory, { spacing: 2.5 });
       } else if (state.pause > 0) {
-        label('KICK OFF', 640, 192, 20, ivory, { spacing: 4 });
+        rect(ctx, 554, 157, 172, 38, '#171529');
+        line(ctx, 554, 157, 726, 157, '#ffd185', 2);
+        label('KICK OFF', 640, 177, 18, ivory, { spacing: 4 });
       }
     }
 
-    sunset();
-    terraces();
-    turf();
+    function buildStadium(state) {
+      stadium = state.fixture.stadium;
+      random = Soccer.random(seed);
+      fans.length = 0;
+      const art = { rect, shape, ellipse };
+      if (stadium === 'NIGHT') Soccer.stadiums.night(bg, art, random);
+      else if (stadium === 'DAWN') Soccer.stadiums.dawn(bg, art, random);
+      else sunset();
+      terraces();
+      turf();
+      if (stadium === 'NIGHT') Soccer.stadiums.floodlights(bg, art);
+    }
     return function render(state, time) {
+      if (stadium !== state.fixture.stadium) buildStadium(state);
       ctx.drawImage(backdrop, 0, 0);
       stands(state, time);
       scoreboard(state);
@@ -306,6 +437,7 @@
       drawBall(state.ball);
       controls(state);
       overlay(state, time);
+      ticker(state);
     };
   };
 }
